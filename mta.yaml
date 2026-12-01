@@ -24,10 +24,18 @@ modules:
     requires:
       - name: hana-hdi-rag
     properties:
+      AI_ACCESS_MODE: "proxy"
       PROXY_BASE_URL: "REPLACE_ME"
       PROXY_API_KEY: "REPLACE_ME"
       CHAT_MODEL: "gpt-4o"
       EMBEDDING_MODEL: "text-embedding-3-large"
+      AICORE_AUTH_URL: "none"
+      AICORE_CLIENT_ID: "none"
+      AICORE_CLIENT_SECRET: "none"
+      AICORE_BASE_URL: "none"
+      AICORE_RESOURCE_GROUP: "none"
+      AICORE_CHAT_DEPLOYMENT_ID: "none"
+      AICORE_EMBEDDING_DEPLOYMENT_ID: "none"
     provides:
       - name: srv-api
         properties:
@@ -70,4 +78,4 @@ resources:
       service: hana
       service-plan: hdi-shared
       config:
-        database_id: 1159f744-6592-4c54-a96e-a6a924da3fbb
+        database_id: REPLACE_ME
