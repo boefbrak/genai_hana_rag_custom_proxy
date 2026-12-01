@@ -1,6 +1,7 @@
 node_modules/
 gen/
 mta_archives/
+docs/
 default-env.json
 *.mtar
 

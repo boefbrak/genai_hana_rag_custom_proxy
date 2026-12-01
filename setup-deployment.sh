@@ -101,19 +101,36 @@ read_from_config() {
         USERNAME=$(jq -r '.USERNAME' "$CONFIG_FILE")
         REGION=$(jq -r '.REGION' "$CONFIG_FILE")
         DATABASE_ID=$(jq -r '.DATABASE_ID' "$CONFIG_FILE")
+        AI_ACCESS_MODE=$(jq -r '.AI_ACCESS_MODE // "proxy"' "$CONFIG_FILE")
         PROXY_BASE_URL=$(jq -r '.PROXY_BASE_URL' "$CONFIG_FILE")
         PROXY_API_KEY=$(jq -r '.PROXY_API_KEY' "$CONFIG_FILE")
         CHAT_MODEL=$(jq -r '.CHAT_MODEL' "$CONFIG_FILE")
         EMBEDDING_MODEL=$(jq -r '.EMBEDDING_MODEL' "$CONFIG_FILE")
+        AICORE_AUTH_URL=$(jq -r '.AICORE_AUTH_URL // ""' "$CONFIG_FILE")
+        AICORE_CLIENT_ID=$(jq -r '.AICORE_CLIENT_ID // ""' "$CONFIG_FILE")
+        AICORE_CLIENT_SECRET=$(jq -r '.AICORE_CLIENT_SECRET // ""' "$CONFIG_FILE")
+        AICORE_BASE_URL=$(jq -r '.AICORE_BASE_URL // ""' "$CONFIG_FILE")
+        AICORE_RESOURCE_GROUP=$(jq -r '.AICORE_RESOURCE_GROUP // ""' "$CONFIG_FILE")
+        AICORE_CHAT_DEPLOYMENT_ID=$(jq -r '.AICORE_CHAT_DEPLOYMENT_ID // ""' "$CONFIG_FILE")
+        AICORE_EMBEDDING_DEPLOYMENT_ID=$(jq -r '.AICORE_EMBEDDING_DEPLOYMENT_ID // ""' "$CONFIG_FILE")
     else
         # Fallback to grep/sed parsing
         USERNAME=$(grep '"USERNAME"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
         REGION=$(grep '"REGION"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
         DATABASE_ID=$(grep '"DATABASE_ID"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AI_ACCESS_MODE=$(grep '"AI_ACCESS_MODE"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AI_ACCESS_MODE=${AI_ACCESS_MODE:-proxy}
         PROXY_BASE_URL=$(grep '"PROXY_BASE_URL"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
         PROXY_API_KEY=$(grep '"PROXY_API_KEY"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
         CHAT_MODEL=$(grep '"CHAT_MODEL"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
         EMBEDDING_MODEL=$(grep '"EMBEDDING_MODEL"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AICORE_AUTH_URL=$(grep '"AICORE_AUTH_URL"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AICORE_CLIENT_ID=$(grep '"AICORE_CLIENT_ID"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AICORE_CLIENT_SECRET=$(grep '"AICORE_CLIENT_SECRET"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AICORE_BASE_URL=$(grep '"AICORE_BASE_URL"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AICORE_RESOURCE_GROUP=$(grep '"AICORE_RESOURCE_GROUP"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AICORE_CHAT_DEPLOYMENT_ID=$(grep '"AICORE_CHAT_DEPLOYMENT_ID"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
+        AICORE_EMBEDDING_DEPLOYMENT_ID=$(grep '"AICORE_EMBEDDING_DEPLOYMENT_ID"' "$CONFIG_FILE" | head -1 | sed 's/.*: *"\([^"]*\)".*/\1/')
     fi
 
     # Convert USERNAME to lowercase for CF naming conventions
@@ -128,13 +145,31 @@ read_from_config() {
         echo -e "${RED}Error: Please update DATABASE_ID in user-config.json${NC}"
         exit 1
     fi
-    if [[ -z "$PROXY_API_KEY" ]] || [[ "$PROXY_API_KEY" == "null" ]] || [[ "$PROXY_API_KEY" == "your-proxy-api-key" ]]; then
-        echo -e "${RED}Error: Please update PROXY_API_KEY in user-config.json${NC}"
+    if [[ -z "$AI_ACCESS_MODE" ]] || [[ "$AI_ACCESS_MODE" == "null" ]]; then
+        AI_ACCESS_MODE="proxy"
+    fi
+    if [[ "$AI_ACCESS_MODE" != "proxy" ]] && [[ "$AI_ACCESS_MODE" != "aicore_remote" ]]; then
+        echo -e "${RED}Error: AI_ACCESS_MODE must be 'proxy' or 'aicore_remote'${NC}"
         exit 1
     fi
-    if [[ -z "$PROXY_BASE_URL" ]] || [[ "$PROXY_BASE_URL" == "null" ]]; then
-        echo -e "${RED}Error: Please update PROXY_BASE_URL in user-config.json${NC}"
-        exit 1
+    if [[ "$AI_ACCESS_MODE" == "proxy" ]]; then
+        if [[ -z "$PROXY_API_KEY" ]] || [[ "$PROXY_API_KEY" == "null" ]] || [[ "$PROXY_API_KEY" == "your-proxy-api-key" ]]; then
+            echo -e "${RED}Error: Please update PROXY_API_KEY in user-config.json${NC}"
+            exit 1
+        fi
+        if [[ -z "$PROXY_BASE_URL" ]] || [[ "$PROXY_BASE_URL" == "null" ]]; then
+            echo -e "${RED}Error: Please update PROXY_BASE_URL in user-config.json${NC}"
+            exit 1
+        fi
+    else
+        # aicore_remote mode — validate required AICORE_* fields
+        for field in AICORE_AUTH_URL AICORE_CLIENT_ID AICORE_CLIENT_SECRET AICORE_BASE_URL AICORE_RESOURCE_GROUP AICORE_CHAT_DEPLOYMENT_ID AICORE_EMBEDDING_DEPLOYMENT_ID; do
+            val="${!field}"
+            if [[ -z "$val" ]] || [[ "$val" == "null" ]]; then
+                echo -e "${RED}Error: $field is required when AI_ACCESS_MODE is 'aicore_remote'. Please set it in user-config.json${NC}"
+                exit 1
+            fi
+        done
     fi
     # Default models if not set
     CHAT_MODEL=${CHAT_MODEL:-gpt-4o}
@@ -209,10 +244,24 @@ save_config() {
   "USERNAME": "$USERNAME",
   "REGION": "$REGION",
   "DATABASE_ID": "$DATABASE_ID",
+
+  "// AI_ACCESS_MODE": "Set to 'proxy' (default) or 'aicore_remote'",
+  "AI_ACCESS_MODE": "$AI_ACCESS_MODE",
+
+  "// PROXY": "Required when AI_ACCESS_MODE is 'proxy'",
   "PROXY_BASE_URL": "$PROXY_BASE_URL",
   "PROXY_API_KEY": "$PROXY_API_KEY",
   "CHAT_MODEL": "$CHAT_MODEL",
   "EMBEDDING_MODEL": "$EMBEDDING_MODEL",
+
+  "// AICORE_REMOTE": "Required when AI_ACCESS_MODE is 'aicore_remote'",
+  "AICORE_AUTH_URL": "$AICORE_AUTH_URL",
+  "AICORE_CLIENT_ID": "$AICORE_CLIENT_ID",
+  "AICORE_CLIENT_SECRET": "$AICORE_CLIENT_SECRET",
+  "AICORE_BASE_URL": "$AICORE_BASE_URL",
+  "AICORE_RESOURCE_GROUP": "$AICORE_RESOURCE_GROUP",
+  "AICORE_CHAT_DEPLOYMENT_ID": "$AICORE_CHAT_DEPLOYMENT_ID",
+  "AICORE_EMBEDDING_DEPLOYMENT_ID": "$AICORE_EMBEDDING_DEPLOYMENT_ID",
 
   "// NAMING_CONVENTION": {
     "CF_APP_SERVICE": "${USERNAME}-genai-hana-rag-srv",
@@ -228,6 +277,15 @@ EOF
 
 generate_mtaext() {
     echo -e "${BLUE}Generating MTA extension file...${NC}"
+
+    # MTA deployer rejects empty string property values — use '-' as a no-op placeholder
+    local EMIT_AICORE_AUTH_URL=${AICORE_AUTH_URL:-none}
+    local EMIT_AICORE_CLIENT_ID=${AICORE_CLIENT_ID:-none}
+    local EMIT_AICORE_CLIENT_SECRET=${AICORE_CLIENT_SECRET:-none}
+    local EMIT_AICORE_BASE_URL=${AICORE_BASE_URL:-none}
+    local EMIT_AICORE_RESOURCE_GROUP=${AICORE_RESOURCE_GROUP:-none}
+    local EMIT_AICORE_CHAT_DEPLOYMENT_ID=${AICORE_CHAT_DEPLOYMENT_ID:-none}
+    local EMIT_AICORE_EMBEDDING_DEPLOYMENT_ID=${AICORE_EMBEDDING_DEPLOYMENT_ID:-none}
 
     cat > "$MTAEXT_OUTPUT" << EOF
 ###############################################################################
@@ -253,16 +311,24 @@ ID: genai-hana-rag
 extends: genai-hana-rag
 
 modules:
-  # Service module - custom route + proxy env vars
+  # Service module - custom route + env vars
   - name: genai-hana-rag-srv
     parameters:
       routes:
         - route: ${USERNAME}-genai-hana-rag-srv.cfapps.${REGION}.hana.ondemand.com
     properties:
+      AI_ACCESS_MODE: ${AI_ACCESS_MODE}
       PROXY_BASE_URL: ${PROXY_BASE_URL}
       PROXY_API_KEY: ${PROXY_API_KEY}
       CHAT_MODEL: ${CHAT_MODEL}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL}
+      AICORE_AUTH_URL: ${EMIT_AICORE_AUTH_URL}
+      AICORE_CLIENT_ID: ${EMIT_AICORE_CLIENT_ID}
+      AICORE_CLIENT_SECRET: ${EMIT_AICORE_CLIENT_SECRET}
+      AICORE_BASE_URL: ${EMIT_AICORE_BASE_URL}
+      AICORE_RESOURCE_GROUP: ${EMIT_AICORE_RESOURCE_GROUP}
+      AICORE_CHAT_DEPLOYMENT_ID: ${EMIT_AICORE_CHAT_DEPLOYMENT_ID}
+      AICORE_EMBEDDING_DEPLOYMENT_ID: ${EMIT_AICORE_EMBEDDING_DEPLOYMENT_ID}
 
   # Web app module - custom route
   - name: genai-hana-rag-app
@@ -323,9 +389,18 @@ print_summary() {
     echo "  Username/Namespace:  $USERNAME"
     echo "  Region:              $REGION"
     echo "  Database ID:         $DATABASE_ID"
-    echo "  Proxy URL:           $PROXY_BASE_URL"
-    echo "  Chat Model:          $CHAT_MODEL"
-    echo "  Embedding Model:     $EMBEDDING_MODEL"
+    echo "  AI Access Mode:      $AI_ACCESS_MODE"
+    if [[ "$AI_ACCESS_MODE" == "proxy" ]]; then
+        echo "  Proxy URL:           $PROXY_BASE_URL"
+        echo "  Chat Model:          $CHAT_MODEL"
+        echo "  Embedding Model:     $EMBEDDING_MODEL"
+    else
+        echo "  AI Core Base URL:    $AICORE_BASE_URL"
+        echo "  AI Core Auth URL:    $AICORE_AUTH_URL"
+        echo "  Resource Group:      $AICORE_RESOURCE_GROUP"
+        echo "  Chat Deployment ID:  $AICORE_CHAT_DEPLOYMENT_ID"
+        echo "  Embed Deployment ID: $AICORE_EMBEDDING_DEPLOYMENT_ID"
+    fi
     echo ""
     echo -e "${YELLOW}CF Application Names:${NC}"
     echo "  Service App:         ${USERNAME}-genai-hana-rag-srv"
@@ -369,8 +444,15 @@ print_deploy_complete() {
     echo -e "  App:     ${GREEN}https://${USERNAME}-genai-hana-rag-app.cfapps.${REGION}.hana.ondemand.com${NC}"
     echo -e "  API:     ${GREEN}https://${USERNAME}-genai-hana-rag-srv.cfapps.${REGION}.hana.ondemand.com${NC}"
     echo ""
-    echo -e "${YELLOW}AI calls are routed through:${NC}"
-    echo -e "  ${BLUE}${PROXY_BASE_URL}${NC}"
+    echo -e "${YELLOW}AI Backend:${NC}"
+    if [[ "$AI_ACCESS_MODE" == "proxy" ]]; then
+        echo -e "  Mode:    proxy"
+        echo -e "  URL:     ${BLUE}${PROXY_BASE_URL}${NC}"
+    else
+        echo -e "  Mode:    aicore_remote"
+        echo -e "  URL:     ${BLUE}${AICORE_BASE_URL}${NC}"
+        echo -e "  Group:   ${AICORE_RESOURCE_GROUP}"
+    fi
     echo ""
     echo -e "${YELLOW}To undeploy:${NC}"
     echo -e "  ${BLUE}cf undeploy genai-hana-rag --namespace ${USERNAME} --delete-services --delete-service-keys${NC}"
@@ -418,13 +500,17 @@ main() {
     validate_uuid "$DATABASE_ID" || exit 1
 
     if [[ -z "$PROXY_API_KEY" ]]; then
-        echo -e "${RED}Error: Proxy API key cannot be empty${NC}"
-        exit 1
+        if [[ "$AI_ACCESS_MODE" == "proxy" ]]; then
+            echo -e "${RED}Error: Proxy API key cannot be empty${NC}"
+            exit 1
+        fi
     fi
 
     if [[ -z "$PROXY_BASE_URL" ]]; then
-        echo -e "${RED}Error: Proxy base URL cannot be empty${NC}"
-        exit 1
+        if [[ "$AI_ACCESS_MODE" == "proxy" ]]; then
+            echo -e "${RED}Error: Proxy base URL cannot be empty${NC}"
+            exit 1
+        fi
     fi
 
     # Generate files

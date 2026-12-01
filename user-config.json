@@ -4,6 +4,9 @@
   "USERNAME": "",
   "REGION": "",
   "DATABASE_ID": "",
+
+  "AI_ACCESS_MODE": "proxy",
+
   "PROXY_BASE_URL": "",
   "PROXY_API_KEY": "",
   "CHAT_MODEL": "gpt-4o",
