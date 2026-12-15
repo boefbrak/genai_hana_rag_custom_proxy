@@ -19,6 +19,7 @@ modules:
     path: gen/srv
     parameters:
       buildpack: nodejs_buildpack
+      stack: cflinuxfs5
       memory: 512M
       disk-quota: 1024M
     requires:
@@ -49,6 +50,7 @@ modules:
     path: gen/db
     parameters:
       buildpack: nodejs_buildpack
+      stack: cflinuxfs5
     requires:
       - name: hana-hdi-rag
     build-parameters:
@@ -59,6 +61,7 @@ modules:
     path: app/webapp
     parameters:
       buildpack: staticfile_buildpack
+      stack: cflinuxfs5
       memory: 64M
     build-parameters:
       builder: custom
